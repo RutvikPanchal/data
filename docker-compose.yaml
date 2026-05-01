@@ -1,0 +1,30 @@
+version: '3'
+services:
+  ibm-mq-1:
+    image: icr.io/ibm-messaging/mq:9.4.5.0-r2
+    container_name: ibm-mq-1
+    ports:
+      - '1414:1414'
+      - '9443:9443'
+    environment:
+      LICENSE: accept
+      MQ_QMGR_NAME: QM1
+      MQ_APP_PASSWORD: password
+      MQ_ADMIN_PASSWORD: password
+    networks:
+      - master
+  ibm-mq-2:
+    image: icr.io/ibm-messaging/mq:9.4.5.0-r2
+    container_name: ibm-mq-2
+    ports:
+      - '1415:1414'
+      - '9444:9443'
+    environment:
+      LICENSE: accept
+      MQ_QMGR_NAME: QM2
+      MQ_APP_PASSWORD: password
+      MQ_ADMIN_PASSWORD: password
+    networks:
+      - master
+networks:
+  master:
