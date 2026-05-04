@@ -1,3 +1,5 @@
+XRozwsISA8KATN2sPHS8LBDYPT0mUE3C4FrZ
+
 I am part of an IBM MQ project. There's this IBM MQ Appliance deployed in a network. It is accessed from an OpenShift cluster, that's where we deploy apps that connect to IBM MQ (I suppose). Now I am a complete beginner when it comes to IBM MQ, I don't know anything about it. I am tasked with creating Synthetic Testing. Here's what I am supposed to build:
 
 Connectivity & Channel Health Tests:

@@ -11,8 +11,16 @@ services:
       MQ_QMGR_NAME: QM1
       MQ_APP_PASSWORD: password
       MQ_ADMIN_PASSWORD: password
-    networks:
-      - master
+    volumes:
+      - /root/mq-config/qm1.mqsc:/etc/mqm/qm1.mqsc:Z
+    command: >
+      bash -c "
+      /opt/mqm/bin/runmqdevserver &
+      sleep 5 &&
+      runmqsc QM1 < /etc/mqm/qm1.mqsc &&
+      wait
+      "
+
   ibm-mq-2:
     image: icr.io/ibm-messaging/mq:9.4.5.0-r2
     container_name: ibm-mq-2
@@ -24,7 +32,12 @@ services:
       MQ_QMGR_NAME: QM2
       MQ_APP_PASSWORD: password
       MQ_ADMIN_PASSWORD: password
-    networks:
-      - master
-networks:
-  master:
+    volumes:
+      - /root/mq-config/qm2.mqsc:/etc/mqm/qm2.mqsc:Z
+    command: >
+      bash -c "
+      /opt/mqm/bin/runmqdevserver &
+      sleep 5 &&
+      runmqsc QM2 < /etc/mqm/qm2.mqsc &&
+      wait
+      "
