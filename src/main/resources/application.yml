@@ -1,6 +1,11 @@
 spring:
   application:
     name: sandbox
+springdoc:
+  swagger-ui:
+    path: "/swagger-ui.html"
+  api-docs:
+    path: "/api-docs"
 mq:
   qm1:
     host: localhost
