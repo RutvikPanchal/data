@@ -157,7 +157,6 @@ public class MqFallbackTestingService {
             // STEP 1: Pre-check the current live state of the channel
             try {
                 Map<?, ?> statusRes = this.adminClient.post().uri(url).body(statusPayload).retrieve().body(Map.class);
-                @SuppressWarnings("unchecked")
                 List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) statusRes.get("commandResponse");
                 Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
                 currentStatus = parameters.get("status").toString().trim().toLowerCase();
@@ -197,7 +196,6 @@ public class MqFallbackTestingService {
                     Thread.sleep(800); // Window for TCP handshakes to bind
                     try {
                         Map<?, ?> statusRes = this.adminClient.post().uri(url).body(statusPayload).retrieve().body(Map.class);
-                        @SuppressWarnings("unchecked")
                         List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) statusRes.get("commandResponse");
                         Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
                         currentStatus = parameters.get("status").toString().trim().toLowerCase();

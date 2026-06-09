@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sample.sandbox.Service.MQChannelTestService;
+import com.sample.sandbox.Service.MqChannelTestService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import tools.jackson.databind.ObjectMapper;
@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 public class Section1 {
 
     @Autowired
-    private MQChannelTestService mqChannelTestService;
+    private MqChannelTestService mqChannelTestService;
 
     ObjectMapper mapper = new ObjectMapper();
 

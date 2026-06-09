@@ -20,12 +20,12 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 @Service
-public class MQChannelTestService {
+public class MqChannelTestService {
 
     private final RestClient restClient;
     private final RestClient messagingRestClient;
 
-    public MQChannelTestService() {
+    public MqChannelTestService() {
         try {
             // 1. Create a trust manager that does not validate certificate chains
             TrustManager[] trustAllCerts = new TrustManager[]{
