@@ -301,22 +301,4 @@ public class MqQueueTestService {
             return Integer.parseInt(depthObj.toString().trim());
         }
     }
-
-    private org.springframework.http.client.JdkClientHttpRequestFactory createInsecureRequestFactory() {
-        // [Re-uses the same exact SSLContext / trust-all code block implemented in our previous step]
-        try {
-            var ctx = javax.net.ssl.SSLContext.getInstance("TLS");
-            ctx.init(null, new javax.net.ssl.TrustManager[]{
-                new javax.net.ssl.X509TrustManager() {
-                    public java.security.cert.X509Certificate[] getAcceptedIssuers() { return new java.security.cert.X509Certificate[0]; }
-                    public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a) {}
-                    public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a) {}
-                }
-            }, new java.security.SecureRandom());
-            var client = java.net.http.HttpClient.newBuilder().sslContext(ctx)
-                .sslParameters(new javax.net.ssl.SSLParameters() {{ setEndpointIdentificationAlgorithm(""); }})
-                .build();
-            return new org.springframework.http.client.JdkClientHttpRequestFactory(client);
-        } catch (Exception e) { throw new RuntimeException(e); }
-    }
 }

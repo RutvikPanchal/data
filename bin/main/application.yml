@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: sandbox
+springdoc:
+  swagger-ui:
+    path: "/swagger-ui.html"
+  api-docs:
+    path: "/api-docs"
+mq:
+  qm1:
+    host: localhost
+    port: 1414
+    queue-manager: QM1
+    channel: DEV.APP.SVRCONN
+    username: app
+    password: password
+    queue: REMOTE.Q
+  qm2:
+    host: localhost
+    port: 1415
+    queue-manager: QM2
+    channel: DEV.APP.SVRCONN
+    username: app
+    password: password
+    queue: TARGET.Q
+  pcf:
+    channel: DEV.ADMIN.SVRCONN
+    username: admin
+    password: password
+    monitored-channel: QM1.TO.QM2
+  rest:
+    base-url: https://localhost:9443
