@@ -149,11 +149,9 @@
 
 package com.example.mqdemo;
 
-import com.ibm.msg.client.jakarta.jms.JmsConnectionFactory;
-import com.ibm.msg.client.jakarta.jms.JmsFactoryFactory;
+import com.ibm.mq.jakarta.jms.MQConnectionFactory;
 import com.ibm.msg.client.jakarta.wmq.WMQConstants;
 import jakarta.jms.ConnectionFactory;
-import jakarta.jms.JMSException;
 import org.springframework.jms.core.JmsTemplate;
 import org.springframework.stereotype.Service;
 
@@ -165,7 +163,7 @@ public class MqDynamicMessagingService {
      */
     public void sendDynamicMessage(String host, int port, String channel, String qmgr, String queueName, String payload) {
         try {
-            JmsTemplate jmsTemplate = buildDynamicTemplate(host, port, channel, qmgr);
+            JmsTemplate jmsTemplate = buildDirectTemplate(host, port, channel, qmgr);
             jmsTemplate.convertAndSend(queueName, payload);
             System.out.println(String.format("Successfully routed payload to [%s] on QMGR [%s] via %s", queueName, qmgr, host));
         } catch (Exception e) {
@@ -176,33 +174,22 @@ public class MqDynamicMessagingService {
 
     /**
      * Destructively reads and deletes the oldest available message from a queue at runtime.
-     * 
-     * @param timeoutMs The maximum time in milliseconds to wait for a message if the queue is empty.
-     * @return The text payload of the deleted message, or null if the queue was empty.
      */
     public String receiveAndDeleteMessage(String host, int port, String channel, String qmgr, String queueName, long timeoutMs) {
         try {
-            JmsTemplate jmsTemplate = buildDynamicTemplate(host, port, channel, qmgr);
-            
-            // Set how long to wait for a message to arrive before timing out
+            JmsTemplate jmsTemplate = buildDirectTemplate(host, port, channel, qmgr);
             jmsTemplate.setReceiveTimeout(timeoutMs);
 
             System.out.println(String.format("Attempting to destructively read from queue [%s] on %s...", queueName, host));
-            
-            // This operation pulls the message off the queue and commits the removal
             Object messagePayload = jmsTemplate.receiveAndConvert(queueName);
 
             if (messagePayload instanceof String) {
-                System.out.println("Success: Message consumed and permanently removed from queue.");
                 return (String) messagePayload;
             } else if (messagePayload != null) {
-                System.out.println("Success: Non-string message consumed and removed.");
                 return messagePayload.toString();
             } else {
-                System.out.println("Timeout: No messages found on the queue to delete.");
                 return null;
             }
-
         } catch (Exception e) {
             System.err.println(String.format("Dynamic read/delete failed for host [%s], qmgr [%s]", host, qmgr));
             throw new IllegalStateException("Failed to receive and delete message", e);
@@ -210,19 +197,24 @@ public class MqDynamicMessagingService {
     }
 
     /**
-     * Private helper to encapsulate boilerplate connection factory generation logic on the fly.
+     * Private helper utilizing a DIRECT concrete instance instantiation.
+     * Bypasses the JmsFactoryFactory SPI lookup entirely to eliminate JMSCC0091.
      */
-    private JmsTemplate buildDynamicTemplate(String host, int port, String channel, String qmgr) throws JMSException {
-        JmsFactoryFactory ff = JmsFactoryFactory.getInstance(WMQConstants.WMQ_PROVIDER);
-        JmsConnectionFactory cf = ff.createConnectionFactory();
+    private JmsTemplate buildDirectTemplate(String host, int port, String channel, String qmgr) throws Exception {
+        
+        // CRITICAL FIX: Direct constructor initialization bypasses the broken factory lookup engine!
+        MQConnectionFactory cf = new MQConnectionFactory();
 
-        cf.setStringProperty(WMQConstants.WMQ_HOST_NAME, host);
-        cf.setIntProperty(WMQConstants.WMQ_PORT, port);
-        cf.setStringProperty(WMQConstants.WMQ_CHANNEL, channel);
-        cf.setStringProperty(WMQConstants.WMQ_QUEUE_MANAGER, qmgr);
-        cf.setIntProperty(WMQConstants.WMQ_CONNECTION_MODE, WMQConstants.WMQ_CM_CLIENT);
+        // Inject the runtime transport variables directly into the object instance
+        cf.setHostName(host);
+        cf.setPort(port);
+        cf.setChannel(channel);
+        cf.setQueueManager(qmgr);
+        
+        // Enforce TCP Client connectivity mode manually
+        cf.setTransportType(WMQConstants.WMQ_CM_CLIENT);
 
-        // Optional Credentials:
+        // Optional Credentials block if your admin channel enforces identification constraints:
         // cf.setStringProperty(WMQConstants.USERID, "admin_user");
         // cf.setStringProperty(WMQConstants.PASSWORD, "password");
 
