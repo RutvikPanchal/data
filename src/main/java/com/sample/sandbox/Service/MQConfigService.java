@@ -146,3 +146,86 @@
 //         }
 //     }
 // }
+
+package com.example.mqdemo;
+
+import com.ibm.msg.client.jakarta.jms.JmsConnectionFactory;
+import com.ibm.msg.client.jakarta.jms.JmsFactoryFactory;
+import com.ibm.msg.client.jakarta.wmq.WMQConstants;
+import jakarta.jms.ConnectionFactory;
+import jakarta.jms.JMSException;
+import org.springframework.jms.core.JmsTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+public class MqDynamicMessagingService {
+
+    /**
+     * Sends a message by dynamically building the connection infrastructure at runtime.
+     */
+    public void sendDynamicMessage(String host, int port, String channel, String qmgr, String queueName, String payload) {
+        try {
+            JmsTemplate jmsTemplate = buildDynamicTemplate(host, port, channel, qmgr);
+            jmsTemplate.convertAndSend(queueName, payload);
+            System.out.println(String.format("Successfully routed payload to [%s] on QMGR [%s] via %s", queueName, qmgr, host));
+        } catch (Exception e) {
+            System.err.println(String.format("Dynamic send failed for host [%s], qmgr [%s]", host, qmgr));
+            throw new IllegalStateException("Failed to send message", e);
+        }
+    }
+
+    /**
+     * Destructively reads and deletes the oldest available message from a queue at runtime.
+     * 
+     * @param timeoutMs The maximum time in milliseconds to wait for a message if the queue is empty.
+     * @return The text payload of the deleted message, or null if the queue was empty.
+     */
+    public String receiveAndDeleteMessage(String host, int port, String channel, String qmgr, String queueName, long timeoutMs) {
+        try {
+            JmsTemplate jmsTemplate = buildDynamicTemplate(host, port, channel, qmgr);
+            
+            // Set how long to wait for a message to arrive before timing out
+            jmsTemplate.setReceiveTimeout(timeoutMs);
+
+            System.out.println(String.format("Attempting to destructively read from queue [%s] on %s...", queueName, host));
+            
+            // This operation pulls the message off the queue and commits the removal
+            Object messagePayload = jmsTemplate.receiveAndConvert(queueName);
+
+            if (messagePayload instanceof String) {
+                System.out.println("Success: Message consumed and permanently removed from queue.");
+                return (String) messagePayload;
+            } else if (messagePayload != null) {
+                System.out.println("Success: Non-string message consumed and removed.");
+                return messagePayload.toString();
+            } else {
+                System.out.println("Timeout: No messages found on the queue to delete.");
+                return null;
+            }
+
+        } catch (Exception e) {
+            System.err.println(String.format("Dynamic read/delete failed for host [%s], qmgr [%s]", host, qmgr));
+            throw new IllegalStateException("Failed to receive and delete message", e);
+        }
+    }
+
+    /**
+     * Private helper to encapsulate boilerplate connection factory generation logic on the fly.
+     */
+    private JmsTemplate buildDynamicTemplate(String host, int port, String channel, String qmgr) throws JMSException {
+        JmsFactoryFactory ff = JmsFactoryFactory.getInstance(WMQConstants.WMQ_PROVIDER);
+        JmsConnectionFactory cf = ff.createConnectionFactory();
+
+        cf.setStringProperty(WMQConstants.WMQ_HOST_NAME, host);
+        cf.setIntProperty(WMQConstants.WMQ_PORT, port);
+        cf.setStringProperty(WMQConstants.WMQ_CHANNEL, channel);
+        cf.setStringProperty(WMQConstants.WMQ_QUEUE_MANAGER, qmgr);
+        cf.setIntProperty(WMQConstants.WMQ_CONNECTION_MODE, WMQConstants.WMQ_CM_CLIENT);
+
+        // Optional Credentials:
+        // cf.setStringProperty(WMQConstants.USERID, "admin_user");
+        // cf.setStringProperty(WMQConstants.PASSWORD, "password");
+
+        return new JmsTemplate((ConnectionFactory) cf);
+    }
+}
