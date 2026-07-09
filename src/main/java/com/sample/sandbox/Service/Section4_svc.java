@@ -17,14 +17,14 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 @Service
-public class MqAliasTestingService {
+public class Section4_svc {
 
     private final RestClient adminClient;
     private final RestClient adminClient2;
     private final RestClient messagingClient;
     private final RestClient messagingClient2;
 
-    public MqAliasTestingService() {
+    public Section4_svc() {
         try {
             // 1. Create a trust manager that does not validate certificate chains
             TrustManager[] trustAllCerts = new TrustManager[]{

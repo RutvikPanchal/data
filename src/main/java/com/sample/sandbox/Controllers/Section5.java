@@ -1,23 +1,26 @@
 package com.sample.sandbox.Controllers;
 
-import com.sample.sandbox.Service.MqSecurityTestService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.Map;
 
+import com.sample.sandbox.Service.Section5_svc;
+
 @RestController
 @RequestMapping("/api/test/security")
+@Tag(name = "Security & Policy Validation Tests", description = "Endpoints validating MQ security configuration, channel auth, access permissions, and TLS enforcement.")
 public class Section5 {
 
-    private final MqSecurityTestService securityTestService;
-
-    public Section5(MqSecurityTestService securityTestService) {
-        this.securityTestService = securityTestService;
-    }
+    @Autowired
+    private Section5_svc section5_svc;
 
     @GetMapping("/chlauth-drift-audit")
+    @Operation(summary = "1. Channel Authentication Drift Audit", description = "Audits channel authentication entries against expected MCA user, address map, and channel source values.")
     public ResponseEntity<Map<String, Object>> checkChannelAuthenticationDrift(
             @RequestParam String sourceQmgr,
             @RequestParam String channelName,
@@ -28,7 +31,7 @@ public class Section5 {
         Map<String, Object> response = new HashMap<>();
         response.put("testSuiteSegment", "CHLAUTH Configuration Drift Audit");
         
-        Map<String, Object> result = securityTestService.executeChlauthDriftTest(
+        Map<String, Object> result = section5_svc.executeChlauthDriftTest(
                 sourceQmgr, channelName, expectedUserSrc, expectedMcaUser, expectedAddressMap
         );
         
@@ -37,6 +40,7 @@ public class Section5 {
     }
 
     @GetMapping("/access-rights")
+    @Operation(summary = "2. Access Rights Validation", description = "Validates queue-level access permissions for the provided queue manager and target queue.")
     public ResponseEntity<Map<String, Object>> verifyAccessPermissions(
             @RequestParam String sourceQmgr,
             @RequestParam String targetQueue) {
@@ -44,12 +48,13 @@ public class Section5 {
         Map<String, Object> response = new HashMap<>();
         response.put("testSuiteSegment", "Access Rights Test");
 
-        Map<String, Object> result = securityTestService.executeAccessRightsTest(sourceQmgr, targetQueue);
+        Map<String, Object> result = section5_svc.executeAccessRightsTest(sourceQmgr, targetQueue);
         response.putAll(result);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/tls-enforcement")
+    @Operation(summary = "3. TLS Enforcement Validation", description = "Checks MQ listener TLS enforcement and cipher configuration for the specified host and port.")
     public ResponseEntity<Map<String, Object>> verifyCipherEnforcement(
             @RequestParam String mqHost,
             @RequestParam int port) {
@@ -57,7 +62,7 @@ public class Section5 {
         Map<String, Object> response = new HashMap<>();
         response.put("testSuiteSegment", "TLS Enforcement Test");
 
-        Map<String, Object> result = securityTestService.executeProactiveTlsAudit(mqHost, port);
+        Map<String, Object> result = section5_svc.executeProactiveTlsAudit(mqHost, port);
         response.putAll(result);
         return ResponseEntity.ok(response);
     }

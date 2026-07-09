@@ -12,7 +12,7 @@ services:
       MQ_APP_PASSWORD: password
       MQ_ADMIN_PASSWORD: password
     volumes:
-      - /root/mq-config/qm1.mqsc:/etc/mqm/qm1.mqsc:Z
+      - ./mq-config/qm1.mqsc:/etc/mqm/qm1.mqsc
     command: >
       bash -c "
       /opt/mqm/bin/runmqdevserver &
@@ -33,7 +33,7 @@ services:
       MQ_APP_PASSWORD: password
       MQ_ADMIN_PASSWORD: password
     volumes:
-      - /root/mq-config/qm2.mqsc:/etc/mqm/qm2.mqsc:Z
+      - ./mq-config/qm2.mqsc:/etc/mqm/qm2.mqsc
     command: >
       bash -c "
       /opt/mqm/bin/runmqdevserver &

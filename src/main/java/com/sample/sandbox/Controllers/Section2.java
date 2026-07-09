@@ -6,7 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import com.sample.sandbox.Service.MqQueueTestService;
+import com.sample.sandbox.Service.Section2_svc;
 
 import java.util.Map;
 
@@ -16,14 +16,14 @@ import java.util.Map;
 public class Section2 {
 
     @Autowired
-    private MqQueueTestService mqQueueTestService;
+    private Section2_svc section2_svc;
 
     @PostMapping("/put")
     @Operation(summary = "1. Synthetic Put Test", description = "Inserts an isolated probe message with custom tracking tracking markers into a targeted local or remote queue definition.")
     public ResponseEntity<Map<String, Object>> testSyntheticPut(
             @RequestParam String qmgrName,
             @RequestParam String queueName) {
-        return ResponseEntity.ok(mqQueueTestService.executeSyntheticPut(qmgrName, queueName));
+        return ResponseEntity.ok(section2_svc.executeSyntheticPut(qmgrName, queueName));
     }
 
     @PostMapping("/get")
@@ -32,7 +32,7 @@ public class Section2 {
             @RequestParam String qmgrName,
             @RequestParam String queueName,
             @RequestParam String correlationId) {
-        return ResponseEntity.ok(mqQueueTestService.executeSyntheticGet(qmgrName, queueName, correlationId));
+        return ResponseEntity.ok(section2_svc.executeSyntheticGet(qmgrName, queueName, correlationId));
     }
 
     @PostMapping("/round-trip")
@@ -42,7 +42,7 @@ public class Section2 {
             @RequestParam String remoteQueueDefinition,
             @RequestParam String targetQmgr,
             @RequestParam String destinationLocalQueue) {
-        return ResponseEntity.ok(mqQueueTestService.executeRoundTripTest(sourceQmgr, remoteQueueDefinition, targetQmgr, destinationLocalQueue));
+        return ResponseEntity.ok(section2_svc.executeRoundTripTest(sourceQmgr, remoteQueueDefinition, targetQmgr, destinationLocalQueue));
     }
 
     @PostMapping("/depth-behavior")
@@ -50,6 +50,6 @@ public class Section2 {
     public ResponseEntity<Map<String, Object>> testDepthBehavior(
             @RequestParam String qmgrName,
             @RequestParam String queueName) {
-        return ResponseEntity.ok(mqQueueTestService.executeDepthBehaviorTest(qmgrName, queueName));
+        return ResponseEntity.ok(section2_svc.executeDepthBehaviorTest(qmgrName, queueName));
     }
 }

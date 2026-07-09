@@ -13,17 +13,18 @@ import java.time.Duration;
 import java.util.*;
 
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 @Service
-public class MqQueueTestService {
+public class Section7_svc {
 
     private final RestClient adminClient;
     private final RestClient messagingClient;
     private final RestClient messagingClient2;
 
-    public MqQueueTestService() {
+    public Section7_svc() {
         try {
             // 1. Create a trust manager that does not validate certificate chains
             TrustManager[] trustAllCerts = new TrustManager[]{
@@ -43,7 +44,7 @@ public class MqQueueTestService {
                 .sslContext(sslContext)
                 .connectTimeout(Duration.ofSeconds(5))
                 // Disable hostname verification (crucial for localhost matching self-signed cert domains)
-                .sslParameters(new javax.net.ssl.SSLParameters() {{
+                .sslParameters(new SSLParameters() {{
                     setEndpointIdentificationAlgorithm("");
                 }})
                 .build();
@@ -78,9 +79,6 @@ public class MqQueueTestService {
         }
     }
 
-    // =========================================================================
-    // TEST 1: SYNTHETIC PUT TEST
-    // =========================================================================
     public Map<String, Object> executeSyntheticPut(String qmgrName, String queueName) {
         Map<String, Object> report = new HashMap<>();
         String correlationId = "CORRELID" + UUID.randomUUID().toString().substring(0, 16).toUpperCase();
@@ -110,9 +108,6 @@ public class MqQueueTestService {
         return report;
     }
 
-    // =========================================================================
-    // TEST 2: SYNTHETIC GET TEST (WITH MQMD METADATA EXTRACTION)
-    // =========================================================================
     public Map<String, Object> executeSyntheticGet(String qmgrName, String queueName, String correlationId) {
         Map<String, Object> report = new HashMap<>();
         try {
@@ -149,30 +144,29 @@ public class MqQueueTestService {
     }
 
     // =========================================================================
-    // TEST 3: ROUND-TRIP QUEUE TEST (CROSS-ZONE PIPELINE)
+    // TEST 1a: ROUND-TRIP QUEUE TEST
     // =========================================================================
-    public Map<String, Object> executeRoundTripTest(String srcQmgr, String remoteQDef, String targetQmgr, String destLocalQ) {
+    public Map<String, Object> executeRoundTripTest(String srcQmgr, String sourceQueue) {
         Map<String, Object> report = new HashMap<>();
         
         // 1. Fire a put onto the source routing engine
-        Map<String, Object> putResult = executeSyntheticPut(srcQmgr, remoteQDef);
+        Map<String, Object> putResult = executeSyntheticPut(srcQmgr, sourceQueue);
         if ("FAILED".equals(putResult.get("status"))) {
             report.put("status", "FAILED");
             report.put("stage", "SOURCE_PUT_ROUTING_ERR");
             report.put("details", putResult);
             return report;
         }
-        
         String correlId = (String) putResult.get("generatedCorrelationId");
         
-        // Give the sender/receiver channel channels 1.5 seconds to shift the frame over the wire
-        try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+        // Give the sender/receiver channel channels 1 second to shift the frame over the wire
+        try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
 
         // 2. Consume from the remote end points to prove delivery ring integration
         Map<String, Object> getResult = new HashMap<>();
         try {
-            ResponseEntity<String> response = this.messagingClient2.delete()
-                .uri("/" + targetQmgr + "/queue/" + destLocalQ + "/message")
+            ResponseEntity<String> response = this.messagingClient.delete()
+                .uri("/" + srcQmgr + "/queue/" + sourceQueue + "/message")
                 // Pass correlation identifier explicitly to ensure we isolate our target probe
                 .header("ibm-mq-md-correlationId", correlId)
                 .retrieve()
@@ -214,7 +208,144 @@ public class MqQueueTestService {
     }
 
     // =========================================================================
-    // TEST 4: QUEUE DEPTH BEHAVIOUR TEST
+    // TEST 1b: ROUND-TRIP QUEUE TEST (CROSS-ZONE)
+    // =========================================================================
+    public Map<String, Object> executeCrossZoneRoundTripTest(String srcQmgr, String targetQmgr, String sourceQueue, String targetQueue) {
+        Map<String, Object> report = new HashMap<>();
+        
+        // 1. Fire a put onto the source routing engine
+        Map<String, Object> putResult = executeSyntheticPut(srcQmgr, sourceQueue);
+        if ("FAILED".equals(putResult.get("status"))) {
+            report.put("status", "FAILED");
+            report.put("stage", "SOURCE_PUT_ROUTING_ERR");
+            report.put("details", putResult);
+            return report;
+        }
+        
+        String correlId = (String) putResult.get("generatedCorrelationId");
+        
+        // Give the sender/receiver channel channels 1.5 seconds to shift the frame over the wire
+        try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+
+        // 2. Consume from the remote end points to prove delivery ring integration
+        Map<String, Object> getResult = new HashMap<>();
+        try {
+            ResponseEntity<String> response = this.messagingClient2.delete()
+                .uri("/" + targetQmgr + "/queue/" + targetQueue + "/message")
+                // Pass correlation identifier explicitly to ensure we isolate our target probe
+                .header("ibm-mq-md-correlationId", correlId)
+                .retrieve()
+                .toEntity(String.class);
+
+            var headers = response.getHeaders();
+            Map<String, Object> mqmdData = new HashMap<>();
+            
+            // Extract MQMD structural fields returned by v3 Messaging API
+            headers.forEach((key, value) -> {
+                if (key.startsWith("ibm-mq-md")) {
+                    mqmdData.put(key.replace("ibm-mq-md-", ""), value.get(0));
+                }
+            });
+
+            getResult.put("status", "PASSED");
+            getResult.put("payload", response.getBody());
+            getResult.put("mqmdHeaders", mqmdData);
+            
+            // Structural sanity checks
+            boolean hasFormat = mqmdData.containsKey("format") && "MQSTR   ".equals(mqmdData.get("format"));
+            getResult.put("mqmdValidation", hasFormat ? "VALID_STRING_FORMAT" : "UNEXPECTED_METADATA_FORMAT");
+
+        } catch (Exception e) {
+            getResult.put("status", "FAILED");
+            getResult.put("error", "Target probe missing, expired, or data inaccessible: " + e.getMessage());
+        }
+
+        if ("FAILED".equals(getResult.get("status"))) {
+            report.put("status", "FAILED");
+            report.put("stage", "REMOTE_CONSUME_DELIVERY_ERR");
+            report.put("details", getResult);
+        } else {
+            report.put("status", "PASSED");
+            report.put("message", "E2E Fabric verified. Message traversed XMIT path securely.");
+            report.put("metrics", getResult);
+        }
+        return report;
+    }
+
+    // =========================================================================
+    // TEST 2: FUNCTIONAL EVENT FEED VERIFICATION (Read-Only Metrics Delta Audit)
+    // =========================================================================
+    public Map<String, Object> executeEventFeedTest(String sourceQmgr) {
+        Map<String, Object> report = new HashMap<>();
+        String adminUrl = "/" + sourceQmgr + "/mqsc";
+        String systemEventQueue = "SYSTEM.ADMIN.COMMAND.EVENT";
+        
+        try {
+            // STEP 1: Audit the live Queue Manager event configurations
+            Map<String, Object> query = Map.of(
+                "type", "runCommandJSON", "command", "display", "qualifier", "qmgr"
+            );
+            Map<?, ?> res = this.adminClient.post().uri(adminUrl).body(query).retrieve().body(Map.class);
+            
+            List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) res.get("commandResponse");
+            Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
+            
+            String liveCmdev = parameters.get("cmdev") != null ? parameters.get("cmdev").toString().trim().toLowerCase() : "disabled";
+            report.put("liveCommandEventConfig", liveCmdev);
+
+            // RULE GATE: If config is turned off, FAIL immediately. Do not alter it.
+            if (!"enabled".equals(liveCmdev)) {
+                report.put("status", "FAILED");
+                report.put("error", "MONITORING DRIFT: Command Event recording (CMDEV) is completely DISABLED. Event streams cannot flow.");
+                return report;
+            }
+
+            // STEP 2: Query the INITIAL depth of the system event queue BEFORE triggering the command
+            Map<String, Object> initialDepthPayload = Map.of(
+                "type", "runCommandJSON", "command", "display", "qualifier", "qstatus", "name", systemEventQueue
+            );
+            Map<?, ?> initRes = this.adminClient.post().uri(adminUrl).body(initialDepthPayload).retrieve().body(Map.class);
+            List<Map<?, ?>> initCmdRes = (List<Map<?, ?>>) initRes.get("commandResponse");
+            Map<?, ?> initParams = (Map<?, ?>) initCmdRes.get(0).get("parameters");
+            int initialDepth = Integer.parseInt(initParams.get("curdepth").toString().trim());
+
+            // STEP 3: Trigger the event by executing a harmless administrative command
+            Map<String, Object> pingPayload = Map.of("type", "runCommandJSON", "command", "ping", "qualifier", "qmgr");
+            this.adminClient.post().uri(adminUrl).body(pingPayload).retrieve().toBodilessEntity();
+
+            // Give the asynchronous log engines 300ms to update the telemetry counter arrays
+            Thread.sleep(300);
+
+            // STEP 4: Query the POST-COMMAND depth of the system event queue
+            Map<?, ?> postRes = this.adminClient.post().uri(adminUrl).body(initialDepthPayload).retrieve().body(Map.class);
+            List<Map<?, ?>> postCmdRes = (List<Map<?, ?>>) postRes.get("commandResponse");
+            Map<?, ?> postParams = (Map<?, ?>) postCmdRes.get(0).get("parameters");
+            int postDepth = Integer.parseInt(postParams.get("curdepth").toString().trim());
+
+            int delta = postDepth - initialDepth;
+            report.put("targetSystemEventQueue", systemEventQueue);
+            report.put("initialDepthCount", initialDepth);
+            report.put("postCommandDepthCount", postDepth);
+            report.put("registeredEventDelta", delta);
+
+            // STEP 5: Core Functional Assertion Check
+            if (delta >= 1) {
+                report.put("status", "PASSED");
+                report.put("reason", "Functional validation successful. Configuration is active and event increments are actively streaming.");
+            } else {
+                report.put("status", "FAILED");
+                report.put("error", "CMDEV config is enabled, but the system queue failed to increment its depth counter when a command was run.");
+            }
+
+        } catch (Exception e) {
+            report.put("status", "FAILED");
+            report.put("error", "Event logging counter verification failed: " + e.getMessage());
+        }
+        return report;
+    }
+
+    // =========================================================================
+    // TEST 3: QUEUE DEPTH BEHAVIOUR TEST
     // =========================================================================
     public Map<String, Object> executeDepthBehaviorTest(String qmgrName, String queueName) {
         Map<String, Object> report = new HashMap<>();
@@ -231,7 +362,7 @@ public class MqQueueTestService {
                 "command", "alter", 
                 "qualifier", "qlocal", 
                 "name", queueName,
-                "parameters", Map.of("maxdepth", 5, "qdepthhi", 80) // ✅ Renders as a valid JSON object
+                "parameters", Map.of("maxdepth", 5, "qdepthhi", 80)
             );
             this.adminClient.post().uri(targetUrl).body(alterPayload).retrieve().toBodilessEntity();
             report.put("config_thresholdUpdate", "MAX_DEPTH_STAGED_AT_5");

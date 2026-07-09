@@ -1,24 +1,26 @@
 package com.sample.sandbox.Controllers;
 
-import com.sample.sandbox.Service.MqFallbackTestingService;
-
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.Map;
 
+import com.sample.sandbox.Service.Section6_svc;
+
 @RestController
 @RequestMapping("/api/test/fallback")
+@Tag(name = "Fallback & Rollback Tests", description = "Endpoints for fallback recovery, rollback, and state consistency verification.")
 public class Section6 {
 
-    private final MqFallbackTestingService fallbackTestService;
-
-    public Section6(MqFallbackTestingService fallbackTestService) {
-        this.fallbackTestService = fallbackTestService;
-    }
+    @Autowired
+    private Section6_svc section6_svc;
 
     @PostMapping("/rollback-flip")
+    @Operation(summary = "1. Rollback Alias Flip Validation", description = "Simulates a rollback flip and validates alias recovery paths.")
     public ResponseEntity<Map<String, Object>> executeRollbackFlip(
             @RequestParam String sourceQmgr,
             @RequestParam String targetQmgr) {
@@ -26,12 +28,13 @@ public class Section6 {
         Map<String, Object> response = new HashMap<>();
         response.put("testSuiteSegment", "Rollback Alias Flip Test");
         
-        Map<String, Object> result = fallbackTestService.executeRoutingFlipSimulation(sourceQmgr, targetQmgr, "PRODUCTION.Q", "STAGING.Q", "HERITAGE.Q", "NGDC.Q");
+        Map<String, Object> result = section6_svc.executeRoutingFlipSimulation(sourceQmgr, targetQmgr, "PRODUCTION.Q", "STAGING.Q", "HERITAGE.Q", "NGDC.Q");
         response.putAll(result);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/channel-reactivation")
+    @Operation(summary = "2. Channel Reactivation Test", description = "Trials legacy channel activation and validates its replay path for failover recovery.")
     public ResponseEntity<Map<String, Object>> executeChannelActivation(
             @RequestParam String sourceQmgr,
             @RequestParam String legacyChannel) {
@@ -39,12 +42,13 @@ public class Section6 {
         Map<String, Object> response = new HashMap<>();
         response.put("testSuiteSegment", "Legacy Channel Reactivation Test");
 
-        Map<String, Object> result = fallbackTestService.executeChannelReactivationTest(sourceQmgr, legacyChannel);
+        Map<String, Object> result = section6_svc.executeChannelReactivationTest(sourceQmgr, legacyChannel);
         response.putAll(result);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/consistency-diff")
+    @Operation(summary = "3. State Consistency Diff", description = "Compares source and target queue state to detect synchronization differences.")
     public ResponseEntity<Map<String, Object>> checkConsistencyDiff(
             @RequestParam String sourceQmgr,
             @RequestParam String targetQmgr,
@@ -54,7 +58,7 @@ public class Section6 {
         Map<String, Object> response = new HashMap<>();
         response.put("testSuiteSegment", "State Consistency Diff Test");
 
-        Map<String, Object> result = fallbackTestService.executeStateConsistencyDiff(sourceQmgr, targetQmgr, sourceQueue, targetQueue);
+        Map<String, Object> result = section6_svc.executeStateConsistencyDiff(sourceQmgr, targetQmgr, sourceQueue, targetQueue);
         response.putAll(result);
         return ResponseEntity.ok(response);
     }

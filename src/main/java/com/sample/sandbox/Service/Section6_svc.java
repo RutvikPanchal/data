@@ -17,13 +17,13 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 @Service
-public class MqFallbackTestingService {
+public class Section6_svc {
 
     private final RestClient adminClient;
     private final RestClient adminClient2;
     private final RestClient messagingClient;
 
-    public MqFallbackTestingService() {
+    public Section6_svc() {
         try {
             // 1. Create a trust manager that does not validate certificate chains
             TrustManager[] trustAllCerts = new TrustManager[]{

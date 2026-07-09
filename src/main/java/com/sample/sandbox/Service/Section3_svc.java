@@ -17,13 +17,13 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 @Service
-public class MqCrossDcTestService {
+public class Section3_svc {
 
     private final RestClient adminClient;
     private final RestClient messagingClient;
     private final RestClient messagingClient2;
 
-    public MqCrossDcTestService() {
+    public Section3_svc() {
         try {
             // 1. Create a trust manager that does not validate certificate chains
             TrustManager[] trustAllCerts = new TrustManager[]{
