@@ -2,22 +2,13 @@ package com.sample.sandbox.Service;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
-import java.net.http.HttpClient;
-import java.security.SecureRandom;
-import java.security.cert.X509Certificate;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
 
 @Service
 public class Section1_svc {
@@ -25,52 +16,9 @@ public class Section1_svc {
     private final RestClient restClient;
     private final RestClient messagingRestClient;
 
-    public Section1_svc() {
-        try {
-            // 1. Create a trust manager that does not validate certificate chains
-            TrustManager[] trustAllCerts = new TrustManager[]{
-                new X509TrustManager() {
-                    public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-                    public void checkClientTrusted(X509Certificate[] certs, String authType) {}
-                    public void checkServerTrusted(X509Certificate[] certs, String authType) {}
-                }
-            };
-
-            // 2. Initialize an SSLContext with the all-trusting TrustManager
-            SSLContext sslContext = SSLContext.getInstance("TLS");
-            sslContext.init(null, trustAllCerts, new SecureRandom());
-
-            // 3. Build a native JDK HttpClient that bypasses SSL/Hostname validation
-            HttpClient httpClient = HttpClient.newBuilder()
-                .sslContext(sslContext)
-                .connectTimeout(Duration.ofSeconds(5))
-                // Disable hostname verification (crucial for localhost matching self-signed cert domains)
-                .sslParameters(new javax.net.ssl.SSLParameters() {{
-                    setEndpointIdentificationAlgorithm("");
-                }})
-                .build();
-
-            // 4. Wrap it in a Spring Spring-Boot 3 Client Request Factory
-            JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-
-            // 5. Initialize your RestClient using the unvalidated factory channel
-            this.restClient = RestClient.builder()
-                .requestFactory(requestFactory)
-                .baseUrl("https://localhost:9443/ibmmq/rest/v2/admin/action/qmgr")
-                .defaultHeader("ibm-mq-rest-csrf-token", "postman")
-                .defaultHeaders(headers -> headers.setBasicAuth("admin", "password"))
-                .build();
-            
-            this.messagingRestClient = RestClient.builder()
-                .requestFactory(requestFactory)
-                .baseUrl("https://localhost:9443/ibmmq/rest/v3/messaging/qmgr")
-                .defaultHeader("ibm-mq-rest-csrf-token", "postman")
-                .defaultHeaders(headers -> headers.setBasicAuth("app", "password"))
-                .build();
-
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to initialize insecure RestClient configuration context", e);
-        }
+    public Section1_svc(MqRestClientFactory clientFactory) {
+        this.restClient = clientFactory.createAdminClient("https://localhost:9443/ibmmq/rest/v2/admin/action/qmgr");
+        this.messagingRestClient = clientFactory.createMessagingClient("https://localhost:9443/ibmmq/rest/v3/messaging/qmgr");
     }
 
     public Map<String, Object> runChannelTestCycle(String qmgrName, String channelName) {

@@ -30,3 +30,7 @@ mq:
     monitored-channel: QM1.TO.QM2
   rest:
     base-url: https://localhost:9443
+    admin-username: admin
+    admin-password: password
+    messaging-username: app
+    messaging-password: password
