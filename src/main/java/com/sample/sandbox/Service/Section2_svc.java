@@ -143,7 +143,7 @@ public class Section2_svc {
                 "command", "alter", 
                 "qualifier", "qlocal", 
                 "name", queueName,
-                "parameters", Map.of("maxdepth", 5, "qdepthhi", 80) // ✅ Renders as a valid JSON object
+                "parameters", Map.of("maxdepth", 5, "qdepthhi", 80)
             );
             this.restClient.post().uri(targetUrl).body(alterPayload).retrieve().toBodilessEntity();
             report.put("config_thresholdUpdate", "MAX_DEPTH_STAGED_AT_5");

@@ -23,25 +23,34 @@ public class Section4 {
     @PostMapping("/alias-queues-resolution")
     @Operation(summary = "1. Alias Resolution Test", description = "Ensure alias queues resolve to expected targets.")
     public ResponseEntity<Map<String, Object>> testAliasQueueResolution(
-            @RequestParam String sourceQmgr) {
-        Map<String, Object> report1 = section4_svc.executeAliasResolutionTest(sourceQmgr, "PRODUCTION.Q", "HERITAGE.Q");
-        Map<String, Object> report2 = section4_svc.executeAliasResolutionTest(sourceQmgr, "STAGING.Q", "NGDC.Q");
-        return ResponseEntity.ok(Map.of("productionAliasTest", report1, "stagingAliasTest", report2));
+            @RequestParam String sourceQmgr,
+            @RequestParam String alias,
+            @RequestParam String queue) {
+        return ResponseEntity.ok(section4_svc.executeAliasResolutionTest(sourceQmgr, alias, queue));
     }
 
     // 4.b - Routing Flip Simulation - Validate Heritage -> NGDC routing flip without real traffic.
     @PostMapping("/routing-flip-simulation")
     @Operation(summary = "2. Routing Flip Simulation", description = "Validate Heritage -> NGDC routing flip without real traffic.")
     public ResponseEntity<Map<String, Object>> routingFlipSimulation(
-            @RequestParam String sourceQmgr, @RequestParam String targetQmgr) {
-        return ResponseEntity.ok(section4_svc.executeRoutingFlipSimulation(sourceQmgr, targetQmgr, "PRODUCTION.Q", "STAGING.Q", "HERITAGE.Q", "NGDC.Q"));
+            @RequestParam String sourceQmgr,
+            @RequestParam String targetQmgr,
+            @RequestParam String productionAlias,
+            @RequestParam String productionQueue,
+            @RequestParam String stagingAlias,
+            @RequestParam String stagingQueue) {
+        return ResponseEntity.ok(section4_svc.executeRoutingFlipSimulation(sourceQmgr, targetQmgr, productionAlias, productionQueue, stagingAlias, stagingQueue));
     }
 
     // 4.c - Blue/Green Alias Test - Confirm alias behaviour across dual destinations.
     @PostMapping("/blue-green-alias")
     @Operation(summary = "3. Blue/Green Alias Test", description = "Confirm alias behaviour across dual destinations.")
     public ResponseEntity<Map<String, Object>> testBlueGreenAlias(
-            @RequestParam String sourceQmgr) {
-        return ResponseEntity.ok(section4_svc.executeBlueGreenTest(sourceQmgr, "PRODUCTION.Q", "STAGING.Q", "HERITAGE.Q", "NGDC.Q"));
+            @RequestParam String sourceQmgr,
+        @RequestParam String productionAlias,
+            @RequestParam String productionQueue,
+            @RequestParam String stagingAlias,
+            @RequestParam String stagingQueue) {
+        return ResponseEntity.ok(section4_svc.executeBlueGreenTest(sourceQmgr, productionAlias, productionQueue, stagingAlias, stagingQueue));
     }
 }

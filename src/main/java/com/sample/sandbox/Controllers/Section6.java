@@ -25,12 +25,16 @@ public class Section6 {
     @Operation(summary = "1. Rollback Alias Flip Validation", description = "Simulates a rollback flip and validates alias recovery paths.")
     public ResponseEntity<Map<String, Object>> executeRollbackFlip(
             @RequestParam String sourceQmgr,
-            @RequestParam String targetQmgr) {
+            @RequestParam String targetQmgr,
+            @RequestParam String productionAlias,
+            @RequestParam String productionQueue,
+            @RequestParam String stagingAlias,
+            @RequestParam String stagingQueue) {
         
         Map<String, Object> response = new HashMap<>();
         response.put("testSuiteSegment", "Rollback Alias Flip Test");
         
-        Map<String, Object> result = section6_svc.executeRoutingFlipSimulation(sourceQmgr, targetQmgr, "PRODUCTION.Q", "STAGING.Q", "HERITAGE.Q", "NGDC.Q");
+        Map<String, Object> result = section6_svc.executeRoutingFlipSimulation(sourceQmgr, targetQmgr, productionAlias, productionQueue, stagingAlias, stagingQueue);
         response.putAll(result);
         return ResponseEntity.ok(response);
     }

@@ -67,11 +67,13 @@ public class Section1 {
     // 1.d - Firewall Path Validation - Confirm connectivity between NGDC <-> Heritage endpoints (synthetic socket open).
     @GetMapping("/firewall-validation")
     @Operation(summary = "4. Firewall Path Validation", description = "Validates TCP connectivity to the MQ listener port and reports blocked or unreachable states.")
-    public ResponseEntity<Map<String, Object>> validateFirewallPath() {
+    public ResponseEntity<Map<String, Object>> validateFirewallPath(
+            @RequestParam String host,
+            @RequestParam int port) {
         Map<String, Object> response = new HashMap<>();
 
         try (Socket socket = new Socket()) {
-            InetSocketAddress address = new InetSocketAddress("localhost", 1414);
+            InetSocketAddress address = new InetSocketAddress(host, port);
             socket.connect(address, 3000);
             response.put("status", "PASSED");
             response.put("message", "TCP port is reachable");
