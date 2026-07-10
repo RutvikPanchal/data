@@ -25,14 +25,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.sample.sandbox.Service.Section1_svc;
 
+// Connectivity & Channel Health Tests
 @RestController
 @RequestMapping("/api/test/connectivity")
-@Tag(name = "Connectivity & Channel Health Tests", description = "Endpoints for running automated synthetic health checks on MQ components")
+@Tag(name = "Section 1: Connectivity & Channel Health Tests", description = "Endpoints for running automated synthetic health checks on MQ components")
 public class Section1 {
 
     @Autowired
     private Section1_svc section1_svc;
 
+    // 1.a - End to end config testing - MVP
     @GetMapping("/end-to-end-configuration")
     @Operation(summary = "1. End-to-End Channel Configuration Test", description = "Validates MQ channel and queue manager configuration from source to destination.")
     public ResponseEntity<Map<String, Object>> testEndToEndConfig(
@@ -42,6 +44,7 @@ public class Section1 {
         return buildResponse(testReport);
     }
 
+    // 1.b - Ping Sender/Receiver Channels - Synthetic channel START, STOP, PING cycles.
     @GetMapping("/channel-cycle")
     @Operation(summary = "2. Channel Cycle Health Test", description = "Runs a channel lifecycle health check and provides a consolidated report.")
     public ResponseEntity<Map<String, Object>> testChannelCycle(
@@ -51,6 +54,7 @@ public class Section1 {
         return buildResponse(testReport);
     }
 
+    // 1.c - TLS Handshake Test - Validate cipher suites, certificate validity, expiry, trust chain.
     @GetMapping("/tls-handshake")
     @Operation(summary = "3. TLS Handshake Verification", description = "Performs a TLS handshake against the MQ listener and reports certificate details.")
     public ResponseEntity<Map<String, Object>> testTlsHandshake(
@@ -60,6 +64,7 @@ public class Section1 {
         return buildResponse(testReport);
     }
 
+    // 1.d - Firewall Path Validation - Confirm connectivity between NGDC <-> Heritage endpoints (synthetic socket open).
     @GetMapping("/firewall-validation")
     @Operation(summary = "4. Firewall Path Validation", description = "Validates TCP connectivity to the MQ listener port and reports blocked or unreachable states.")
     public ResponseEntity<Map<String, Object>> validateFirewallPath() {

@@ -10,14 +10,16 @@ import com.sample.sandbox.Service.Section4_svc;
 
 import java.util.Map;
 
+// Alias & Routing Tests
 @RestController
 @RequestMapping("/api/test/alias-routing")
-@Tag(name = "Alias & Routing Tests", description = "Validate MQ alias configurations and routing behaviours for the Heritage to NGDC transition.")
+@Tag(name = "Section 4: Alias & Routing Tests", description = "Validate MQ alias configurations and routing behaviours for the Heritage to NGDC transition.")
 public class Section4 {
 
     @Autowired
     private Section4_svc section4_svc;
 
+    // 4.a - Alias Resolution Test - Ensure alias queues resolve to expected targets.
     @PostMapping("/alias-queues-resolution")
     @Operation(summary = "1. Alias Resolution Test", description = "Ensure alias queues resolve to expected targets.")
     public ResponseEntity<Map<String, Object>> testAliasQueueResolution(
@@ -27,6 +29,7 @@ public class Section4 {
         return ResponseEntity.ok(Map.of("productionAliasTest", report1, "stagingAliasTest", report2));
     }
 
+    // 4.b - Routing Flip Simulation - Validate Heritage -> NGDC routing flip without real traffic.
     @PostMapping("/routing-flip-simulation")
     @Operation(summary = "2. Routing Flip Simulation", description = "Validate Heritage -> NGDC routing flip without real traffic.")
     public ResponseEntity<Map<String, Object>> routingFlipSimulation(
@@ -34,6 +37,7 @@ public class Section4 {
         return ResponseEntity.ok(section4_svc.executeRoutingFlipSimulation(sourceQmgr, targetQmgr, "PRODUCTION.Q", "STAGING.Q", "HERITAGE.Q", "NGDC.Q"));
     }
 
+    // 4.c - Blue/Green Alias Test - Confirm alias behaviour across dual destinations.
     @PostMapping("/blue-green-alias")
     @Operation(summary = "3. Blue/Green Alias Test", description = "Confirm alias behaviour across dual destinations.")
     public ResponseEntity<Map<String, Object>> testBlueGreenAlias(

@@ -4,6 +4,7 @@ spring:
 springdoc:
   swagger-ui:
     path: "/swagger-ui.html"
+    tagsSorter: alpha
   api-docs:
     path: "/api-docs"
 mq:
@@ -29,8 +30,5 @@ mq:
     password: password
     monitored-channel: QM1.TO.QM2
   rest:
-    base-url: https://localhost:9443
     admin-username: admin
     admin-password: password
-    messaging-username: app
-    messaging-password: password

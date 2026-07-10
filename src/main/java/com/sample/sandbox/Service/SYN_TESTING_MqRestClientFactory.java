@@ -14,45 +14,21 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 
 @Component
-public class MqRestClientFactory {
+public class SYN_TESTING_MqRestClientFactory {
 
-    private final String defaultBaseUrl;
+    public static final String ADMIN_API_PATH = "/ibmmq/rest/v3/admin/action/qmgr";
+    public static final String MESSAGING_API_PATH = "/ibmmq/rest/v3/messaging/qmgr";
+
     private final String adminUsername;
     private final String adminPassword;
-    private final String messagingUsername;
-    private final String messagingPassword;
     private final JdkClientHttpRequestFactory requestFactory;
 
-    public MqRestClientFactory(
-            @Value("${mq.rest.base-url:https://localhost:9443}") String defaultBaseUrl,
+    public SYN_TESTING_MqRestClientFactory(
             @Value("${mq.rest.admin-username:admin}") String adminUsername,
-            @Value("${mq.rest.admin-password:password}") String adminPassword,
-            @Value("${mq.rest.messaging-username:app}") String messagingUsername,
-            @Value("${mq.rest.messaging-password:password}") String messagingPassword) {
-        this.defaultBaseUrl = defaultBaseUrl;
+            @Value("${mq.rest.admin-password:password}") String adminPassword) {
         this.adminUsername = adminUsername;
         this.adminPassword = adminPassword;
-        this.messagingUsername = messagingUsername;
-        this.messagingPassword = messagingPassword;
         this.requestFactory = buildRequestFactory();
-    }
-
-    public RestClient createClient(String baseUrl, String username, String password) {
-        String resolvedBaseUrl = (baseUrl == null || baseUrl.isBlank()) ? this.defaultBaseUrl : baseUrl;
-        return RestClient.builder()
-                .requestFactory(this.requestFactory)
-                .baseUrl(resolvedBaseUrl)
-                .defaultHeader("ibm-mq-rest-csrf-token", "postman")
-                .defaultHeaders(headers -> headers.setBasicAuth(username, password))
-                .build();
-    }
-
-    public RestClient createAdminClient(String baseUrl) {
-        return createClient(baseUrl, this.adminUsername, this.adminPassword);
-    }
-
-    public RestClient createMessagingClient(String baseUrl) {
-        return createClient(baseUrl, this.messagingUsername, this.messagingPassword);
     }
 
     private JdkClientHttpRequestFactory buildRequestFactory() {
@@ -62,10 +38,8 @@ public class MqRestClientFactory {
                         public X509Certificate[] getAcceptedIssuers() {
                             return new X509Certificate[0];
                         }
-
                         public void checkClientTrusted(X509Certificate[] certs, String authType) {
                         }
-
                         public void checkServerTrusted(X509Certificate[] certs, String authType) {
                         }
                     }
@@ -85,6 +59,30 @@ public class MqRestClientFactory {
             return new JdkClientHttpRequestFactory(httpClient);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to initialize insecure RestClient configuration context", e);
+        }
+    }
+
+    public RestClient createClient() {
+        return RestClient.builder()
+                .requestFactory(this.requestFactory)
+                .defaultHeader("ibm-mq-rest-csrf-token", "token")
+                .defaultHeaders(headers -> headers.setBasicAuth(adminUsername, adminPassword))
+                .build();
+    }
+
+    public String getAdminApiPath() { return ADMIN_API_PATH; }
+    public String getMessagingApiPath() { return MESSAGING_API_PATH; }
+
+    public String buildHostUrl(String qmgr) {
+        if (qmgr == null || qmgr.isEmpty()) {
+            throw new IllegalArgumentException("Queue manager name must not be null or empty");
+        }
+        if (qmgr.equals("QM1")) {
+            return "https://localhost:9443";
+        } else if (qmgr.equals("QM2")) {
+            return "https://localhost:9444";
+        } else {
+            throw new IllegalArgumentException("Unknown queue manager name: " + qmgr);
         }
     }
 }

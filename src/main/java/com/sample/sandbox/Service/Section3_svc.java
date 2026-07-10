@@ -10,29 +10,27 @@ import java.util.*;
 @Service
 public class Section3_svc {
 
-    private final RestClient adminClient;
-    private final RestClient messagingClient;
-    private final RestClient messagingClient2;
+    private final SYN_TESTING_MqRestClientFactory clientFactory;
+    private final RestClient restClient;
 
-    public Section3_svc(MqRestClientFactory clientFactory) {
-        this.adminClient = clientFactory.createAdminClient("https://localhost:9443/ibmmq/rest/v2/admin/action/qmgr");
-        this.messagingClient = clientFactory.createMessagingClient("https://localhost:9443/ibmmq/rest/v3/messaging/qmgr");
-        this.messagingClient2 = clientFactory.createMessagingClient("https://localhost:9444/ibmmq/rest/v3/messaging/qmgr");
+    public Section3_svc(SYN_TESTING_MqRestClientFactory clientFactory) {
+        this.clientFactory = clientFactory;
+        this.restClient = clientFactory.createClient();
     }
 
     // =========================================================================
-    // TEST 1: REMOTE QUEUE RESOLUTION TESTS
+    // 3.a - Remote Queue Resolution Tests - Validate RNAME + RQMGR resolution.
     // =========================================================================
     public Map<String, Object> executeQueueResolutionTest(String sourceQmgr, String remoteQueueName) {
         Map<String, Object> report = new HashMap<>();
-        String url = "/" + sourceQmgr + "/mqsc";
+        String targetUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
         
         try {
             Map<String, Object> payload = Map.of(
                 "type", "runCommandJSON", "command", "display", "qualifier", "queue", "name", remoteQueueName
             );
             
-            Map<?, ?> res = this.adminClient.post().uri(url).body(payload).retrieve().body(Map.class);
+            Map<?, ?> res = this.restClient.post().uri(targetUrl).body(payload).retrieve().body(Map.class);
             List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) res.get("commandResponse");
             Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
 
@@ -57,18 +55,18 @@ public class Section3_svc {
     }
 
     // =========================================================================
-    // TEST 2: TRANSMISSION QUEUE FUNCTION TESTS
+    // 3.b - Transmission Queue Function Tests - Validate XMIT queues enqueue and drain properly.
     // =========================================================================
     public Map<String, Object> executeXmitFunctionTest(String sourceQmgr, String xmitQueueName) {
         Map<String, Object> report = new HashMap<>();
-        String url = "/" + sourceQmgr + "/mqsc";
-        
+        String targetUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
+
         try {
             // 1. Verify queue type is actually a local transmission queue definition
             Map<String, Object> payload = Map.of(
                 "type", "runCommandJSON", "command", "display", "qualifier", "queue", "name", xmitQueueName
             );
-            Map<?, ?> res = this.adminClient.post().uri(url).body(payload).retrieve().body(Map.class);
+            Map<?, ?> res = this.restClient.post().uri(targetUrl).body(payload).retrieve().body(Map.class);
             List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) res.get("commandResponse");
             Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
 
@@ -83,7 +81,7 @@ public class Section3_svc {
             Map<String, Object> statusPayload = Map.of(
                 "type", "runCommandJSON", "command", "display", "qualifier", "qstatus", "name", xmitQueueName
             );
-            Map<?, ?> statusRes = this.adminClient.post().uri(url).body(statusPayload).retrieve().body(Map.class);
+            Map<?, ?> statusRes = this.restClient.post().uri(targetUrl).body(statusPayload).retrieve().body(Map.class);
             List<Map<?, ?>> statusCmdRes = (List<Map<?, ?>>) statusRes.get("commandResponse");
             Map<?, ?> statusParams = (Map<?, ?>) statusCmdRes.get(0).get("parameters");
             
@@ -112,17 +110,19 @@ public class Section3_svc {
     }
 
     // =========================================================================
-    // TEST 3: CROSS-DC LATENCY TEST
+    // 3.c - Cross-DC Latency Test - Measure round-trip message time vs baseline.
     // =========================================================================
     public Map<String, Object> executeLatencyTest(String srcQmgr, String remoteQDef, String targetQmgr, String destLocalQ) {
         Map<String, Object> report = new HashMap<>();
         String correlationId = "LATENCY" + UUID.randomUUID().toString().substring(0, 16).toUpperCase();
-        
+        String sourceUrl = clientFactory.buildHostUrl(srcQmgr) + clientFactory.getMessagingApiPath() + "/" + srcQmgr + "/queue/" + remoteQDef + "/message";
+        String targetUrl = clientFactory.buildHostUrl(targetQmgr) + clientFactory.getMessagingApiPath() + "/" + targetQmgr + "/queue/" + destLocalQ + "/message";
+
         long startNano = System.nanoTime();
         try {
             // 1. Put message on the source remote queue path
-            this.messagingClient.post()
-                .uri("/" + srcQmgr + "/queue/" + remoteQDef + "/message")
+            this.restClient.post()
+                .uri(sourceUrl)
                 .contentType(MediaType.TEXT_PLAIN)
                 .header("ibm-mq-md-correlationId", correlationId)
                 .header("ibm-mq-md-expiry", "15000") 
@@ -136,8 +136,8 @@ public class Section3_svc {
             // Allow up to 10 rapid consume iterations across the DC line before flagging a timeout
             for (int i = 0; i < 10; i++) {
                 try {
-                    ResponseEntity<String> getRes = this.messagingClient2.delete()
-                        .uri("/" + targetQmgr + "/queue/" + destLocalQ + "/message")
+                    ResponseEntity<String> getRes = this.restClient.delete()
+                        .uri(targetUrl)
                         .header("ibm-mq-md-correlationId", correlationId)
                         .retrieve().toEntity(String.class);
 
@@ -171,10 +171,12 @@ public class Section3_svc {
     }
 
     // =========================================================================
-    // TEST 4: LOW-VOLUME LOAD TEST (ROUTING STABILITY IN BATCHES)
+    // 3.d - Low-Volume Load Test - Send small batches (50-500 msgs) to validate routing stability.
     // =========================================================================
     public Map<String, Object> executeLowVolumeLoadTest(String srcQmgr, String remoteQDef, String targetQmgr, String destLocalQ, int batchSize) {
         Map<String, Object> report = new HashMap<>();
+        String sourceUrl = clientFactory.buildHostUrl(srcQmgr) + clientFactory.getMessagingApiPath() + "/" + srcQmgr + "/queue/" + remoteQDef + "/message";
+        String targetUrl = clientFactory.buildHostUrl(targetQmgr) + clientFactory.getMessagingApiPath() + "/" + targetQmgr + "/queue/" + destLocalQ + "/message";
         
         if (batchSize < 10 || batchSize > 500) {
             report.put("status", "FAILED");
@@ -192,8 +194,8 @@ public class Section3_svc {
             for (int i = 0; i < batchSize; i++) {
                 String token = "BATCH" + i + "X" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
                 try {
-                    this.messagingClient.post()
-                        .uri("/" + srcQmgr + "/queue/" + remoteQDef + "/message")
+                    this.restClient.post()
+                        .uri(sourceUrl)
                         .contentType(MediaType.TEXT_PLAIN)
                         .header("ibm-mq-md-correlationId", token)
                         .body("BATCH_LOAD_STABILITY_PAYLOAD")
@@ -210,8 +212,8 @@ public class Section3_svc {
             // 2. Drain Phase: Pull all payloads explicitly by token from the remote end
             for (String token : activeBatchTokens) {
                 try {
-                    ResponseEntity<String> cleanGet = this.messagingClient.delete()
-                        .uri("/" + targetQmgr + "/queue/" + destLocalQ + "/message")
+                    ResponseEntity<String> cleanGet = this.restClient.delete()
+                        .uri(targetUrl)
                         .header("ibm-mq-md-correlationId", token)
                         .retrieve().toEntity(String.class);
 

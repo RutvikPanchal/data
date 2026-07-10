@@ -10,23 +10,22 @@ import java.util.*;
 @Service
 public class Section7_svc {
 
-    private final RestClient adminClient;
-    private final RestClient messagingClient;
-    private final RestClient messagingClient2;
+    private final SYN_TESTING_MqRestClientFactory clientFactory;
+    private final RestClient restClient;
 
-    public Section7_svc(MqRestClientFactory clientFactory) {
-        this.adminClient = clientFactory.createAdminClient("https://localhost:9443/ibmmq/rest/v2/admin/action/qmgr");
-        this.messagingClient = clientFactory.createMessagingClient("https://localhost:9443/ibmmq/rest/v3/messaging/qmgr");
-        this.messagingClient2 = clientFactory.createMessagingClient("https://localhost:9444/ibmmq/rest/v3/messaging/qmgr");
+    public Section7_svc(SYN_TESTING_MqRestClientFactory clientFactory) {
+        this.clientFactory = clientFactory;
+        this.restClient = clientFactory.createClient();
     }
 
     public Map<String, Object> executeSyntheticPut(String qmgrName, String queueName) {
         Map<String, Object> report = new HashMap<>();
         String correlationId = "CORRELID" + UUID.randomUUID().toString().substring(0, 16).toUpperCase();
+        String targetUrl = clientFactory.buildHostUrl(qmgrName) + clientFactory.getMessagingApiPath() + "/" + qmgrName + "/queue/" + queueName + "/message";
         
         try {
-            ResponseEntity<Void> response = this.messagingClient.post()
-                .uri("/" + qmgrName + "/queue/" + queueName + "/message")
+            ResponseEntity<Void> response = this.restClient.post()
+                .uri(targetUrl)
                 .contentType(MediaType.TEXT_PLAIN)
                 .header("ibm-mq-md-correlationId", correlationId)
                 .header("ibm-mq-md-expiry", "30000") // 30 second auto-cleanup safety shelf
@@ -51,9 +50,11 @@ public class Section7_svc {
 
     public Map<String, Object> executeSyntheticGet(String qmgrName, String queueName, String correlationId) {
         Map<String, Object> report = new HashMap<>();
+        String targetUrl = clientFactory.buildHostUrl(qmgrName) + clientFactory.getMessagingApiPath() + "/" + qmgrName + "/queue/" + queueName + "/message";
+        
         try {
-            ResponseEntity<String> response = this.messagingClient.delete()
-                .uri("/" + qmgrName + "/queue/" + queueName + "/message")
+            ResponseEntity<String> response = this.restClient.delete()
+                .uri(targetUrl)
                 // Pass correlation identifier explicitly to ensure we isolate our target probe
                 .header("ibm-mq-md-correlationId", correlationId)
                 .retrieve()
@@ -85,7 +86,7 @@ public class Section7_svc {
     }
 
     // =========================================================================
-    // TEST 1a: ROUND-TRIP QUEUE TEST
+    // 7.a - Synthetic Heartbeat Messages - Periodic probe messages for health verification.
     // =========================================================================
     public Map<String, Object> executeRoundTripTest(String srcQmgr, String sourceQueue) {
         Map<String, Object> report = new HashMap<>();
@@ -104,121 +105,26 @@ public class Section7_svc {
         try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
 
         // 2. Consume from the remote end points to prove delivery ring integration
-        Map<String, Object> getResult = new HashMap<>();
-        try {
-            ResponseEntity<String> response = this.messagingClient.delete()
-                .uri("/" + srcQmgr + "/queue/" + sourceQueue + "/message")
-                // Pass correlation identifier explicitly to ensure we isolate our target probe
-                .header("ibm-mq-md-correlationId", correlId)
-                .retrieve()
-                .toEntity(String.class);
-
-            var headers = response.getHeaders();
-            Map<String, Object> mqmdData = new HashMap<>();
-            
-            // Extract MQMD structural fields returned by v3 Messaging API
-            headers.forEach((key, value) -> {
-                if (key.startsWith("ibm-mq-md")) {
-                    mqmdData.put(key.replace("ibm-mq-md-", ""), value.get(0));
-                }
-            });
-
-            getResult.put("status", "PASSED");
-            getResult.put("payload", response.getBody());
-            getResult.put("mqmdHeaders", mqmdData);
-            
-            // Structural sanity checks
-            boolean hasFormat = mqmdData.containsKey("format") && "MQSTR   ".equals(mqmdData.get("format"));
-            getResult.put("mqmdValidation", hasFormat ? "VALID_STRING_FORMAT" : "UNEXPECTED_METADATA_FORMAT");
-
-        } catch (Exception e) {
-            getResult.put("status", "FAILED");
-            getResult.put("error", "Target probe missing, expired, or data inaccessible: " + e.getMessage());
-        }
-
+        Map<String, Object> getResult = executeSyntheticGet(srcQmgr, sourceQueue, correlId);
         if ("FAILED".equals(getResult.get("status"))) {
             report.put("status", "FAILED");
             report.put("stage", "REMOTE_CONSUME_DELIVERY_ERR");
             report.put("details", getResult);
-        } else {
-            report.put("status", "PASSED");
-            report.put("message", "E2E Fabric verified. Message traversed XMIT path securely.");
-            report.put("metrics", getResult);
-        }
-        return report;
-    }
-
-    // =========================================================================
-    // TEST 1b: ROUND-TRIP QUEUE TEST (CROSS-ZONE)
-    // =========================================================================
-    public Map<String, Object> executeCrossZoneRoundTripTest(String srcQmgr, String targetQmgr, String sourceQueue, String targetQueue) {
-        Map<String, Object> report = new HashMap<>();
-        
-        // 1. Fire a put onto the source routing engine
-        Map<String, Object> putResult = executeSyntheticPut(srcQmgr, sourceQueue);
-        if ("FAILED".equals(putResult.get("status"))) {
-            report.put("status", "FAILED");
-            report.put("stage", "SOURCE_PUT_ROUTING_ERR");
-            report.put("details", putResult);
             return report;
         }
-        
-        String correlId = (String) putResult.get("generatedCorrelationId");
-        
-        // Give the sender/receiver channel channels 1.5 seconds to shift the frame over the wire
-        try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
 
-        // 2. Consume from the remote end points to prove delivery ring integration
-        Map<String, Object> getResult = new HashMap<>();
-        try {
-            ResponseEntity<String> response = this.messagingClient2.delete()
-                .uri("/" + targetQmgr + "/queue/" + targetQueue + "/message")
-                // Pass correlation identifier explicitly to ensure we isolate our target probe
-                .header("ibm-mq-md-correlationId", correlId)
-                .retrieve()
-                .toEntity(String.class);
-
-            var headers = response.getHeaders();
-            Map<String, Object> mqmdData = new HashMap<>();
-            
-            // Extract MQMD structural fields returned by v3 Messaging API
-            headers.forEach((key, value) -> {
-                if (key.startsWith("ibm-mq-md")) {
-                    mqmdData.put(key.replace("ibm-mq-md-", ""), value.get(0));
-                }
-            });
-
-            getResult.put("status", "PASSED");
-            getResult.put("payload", response.getBody());
-            getResult.put("mqmdHeaders", mqmdData);
-            
-            // Structural sanity checks
-            boolean hasFormat = mqmdData.containsKey("format") && "MQSTR   ".equals(mqmdData.get("format"));
-            getResult.put("mqmdValidation", hasFormat ? "VALID_STRING_FORMAT" : "UNEXPECTED_METADATA_FORMAT");
-
-        } catch (Exception e) {
-            getResult.put("status", "FAILED");
-            getResult.put("error", "Target probe missing, expired, or data inaccessible: " + e.getMessage());
-        }
-
-        if ("FAILED".equals(getResult.get("status"))) {
-            report.put("status", "FAILED");
-            report.put("stage", "REMOTE_CONSUME_DELIVERY_ERR");
-            report.put("details", getResult);
-        } else {
-            report.put("status", "PASSED");
-            report.put("message", "E2E Fabric verified. Message traversed XMIT path securely.");
-            report.put("metrics", getResult);
-        }
+        report.put("status", "PASSED");
+        report.put("message", "E2E Fabric verified. Message traversed XMIT path securely.");
+        report.put("metrics", getResult);
         return report;
     }
 
     // =========================================================================
-    // TEST 2: FUNCTIONAL EVENT FEED VERIFICATION (Read-Only Metrics Delta Audit)
+    // 7.b - MQ Event Feed Test - Validate queue and channel event message flow correctly.
     // =========================================================================
     public Map<String, Object> executeEventFeedTest(String sourceQmgr) {
         Map<String, Object> report = new HashMap<>();
-        String adminUrl = "/" + sourceQmgr + "/mqsc";
+        String sourceUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
         String systemEventQueue = "SYSTEM.ADMIN.COMMAND.EVENT";
         
         try {
@@ -226,7 +132,7 @@ public class Section7_svc {
             Map<String, Object> query = Map.of(
                 "type", "runCommandJSON", "command", "display", "qualifier", "qmgr"
             );
-            Map<?, ?> res = this.adminClient.post().uri(adminUrl).body(query).retrieve().body(Map.class);
+            Map<?, ?> res = this.restClient.post().uri(sourceUrl).body(query).retrieve().body(Map.class);
             
             List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) res.get("commandResponse");
             Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
@@ -245,20 +151,20 @@ public class Section7_svc {
             Map<String, Object> initialDepthPayload = Map.of(
                 "type", "runCommandJSON", "command", "display", "qualifier", "qstatus", "name", systemEventQueue
             );
-            Map<?, ?> initRes = this.adminClient.post().uri(adminUrl).body(initialDepthPayload).retrieve().body(Map.class);
+            Map<?, ?> initRes = this.restClient.post().uri(sourceUrl).body(initialDepthPayload).retrieve().body(Map.class);
             List<Map<?, ?>> initCmdRes = (List<Map<?, ?>>) initRes.get("commandResponse");
             Map<?, ?> initParams = (Map<?, ?>) initCmdRes.get(0).get("parameters");
             int initialDepth = Integer.parseInt(initParams.get("curdepth").toString().trim());
 
             // STEP 3: Trigger the event by executing a harmless administrative command
             Map<String, Object> pingPayload = Map.of("type", "runCommandJSON", "command", "ping", "qualifier", "qmgr");
-            this.adminClient.post().uri(adminUrl).body(pingPayload).retrieve().toBodilessEntity();
+            this.restClient.post().uri(sourceUrl).body(pingPayload).retrieve().toBodilessEntity();
 
             // Give the asynchronous log engines 300ms to update the telemetry counter arrays
             Thread.sleep(300);
 
             // STEP 4: Query the POST-COMMAND depth of the system event queue
-            Map<?, ?> postRes = this.adminClient.post().uri(adminUrl).body(initialDepthPayload).retrieve().body(Map.class);
+            Map<?, ?> postRes = this.restClient.post().uri(sourceUrl).body(initialDepthPayload).retrieve().body(Map.class);
             List<Map<?, ?>> postCmdRes = (List<Map<?, ?>>) postRes.get("commandResponse");
             Map<?, ?> postParams = (Map<?, ?>) postCmdRes.get(0).get("parameters");
             int postDepth = Integer.parseInt(postParams.get("curdepth").toString().trim());
@@ -286,11 +192,11 @@ public class Section7_svc {
     }
 
     // =========================================================================
-    // TEST 3: QUEUE DEPTH BEHAVIOUR TEST
+    // 7.c - Alert Validation Test - Trigger synthetic warnings to confirm alerting paths.
     // =========================================================================
     public Map<String, Object> executeDepthBehaviorTest(String qmgrName, String queueName) {
         Map<String, Object> report = new HashMap<>();
-        String targetUrl = "/" + qmgrName + "/mqsc";
+        String targetUrl = clientFactory.buildHostUrl(qmgrName) + clientFactory.getAdminApiPath() + "/" + qmgrName + "/mqsc";
         
         try {
             // Step A: Read initial depth metrics
@@ -305,7 +211,7 @@ public class Section7_svc {
                 "name", queueName,
                 "parameters", Map.of("maxdepth", 5, "qdepthhi", 80)
             );
-            this.adminClient.post().uri(targetUrl).body(alterPayload).retrieve().toBodilessEntity();
+            this.restClient.post().uri(targetUrl).body(alterPayload).retrieve().toBodilessEntity();
             report.put("config_thresholdUpdate", "MAX_DEPTH_STAGED_AT_5");
 
             // Step C: Flood queue up to maximum tolerance limit to observe state behavior
@@ -333,7 +239,7 @@ public class Section7_svc {
                 "name", queueName,
                 "parameters", Map.of("maxdepth", 5000, "qdepthhi", 80) // ✅ Fixed to match object syntax
             );
-            this.adminClient.post().uri(targetUrl).body(revertPayload).retrieve().toBodilessEntity();
+            this.restClient.post().uri(targetUrl).body(revertPayload).retrieve().toBodilessEntity();
             
             report.put("status", "PASSED");
             report.put("behaviourValidation", breachedDepth > initialDepth ? "INTEGRITY_CONFIRMED" : "DEPTH_METRICS_STAGNANT");
@@ -355,7 +261,7 @@ public class Section7_svc {
         );
 
         // 2. Fire the POST request to the admin gateway
-        Map<?, ?> res = this.adminClient.post()
+        Map<?, ?> res = this.restClient.post()
                 .uri(url)
                 .body(payload)
                 .retrieve()

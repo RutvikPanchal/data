@@ -11,14 +11,16 @@ import java.util.Map;
 
 import com.sample.sandbox.Service.Section6_svc;
 
+// Fallback & Rollback Tests
 @RestController
 @RequestMapping("/api/test/fallback")
-@Tag(name = "Fallback & Rollback Tests", description = "Endpoints for fallback recovery, rollback, and state consistency verification.")
+@Tag(name = "Section 6: Fallback & Rollback Tests", description = "Endpoints for fallback recovery, rollback, and state consistency verification.")
 public class Section6 {
 
     @Autowired
     private Section6_svc section6_svc;
 
+    // 6.a - Rollback Alias Flip Test - Flip routing back to Heritage and confirm correct flow.
     @PostMapping("/rollback-flip")
     @Operation(summary = "1. Rollback Alias Flip Validation", description = "Simulates a rollback flip and validates alias recovery paths.")
     public ResponseEntity<Map<String, Object>> executeRollbackFlip(
@@ -33,6 +35,7 @@ public class Section6 {
         return ResponseEntity.ok(response);
     }
 
+    // 6.b - Legacy Channel Reactivation Test - Ensure old channels can still activate if rollback is required.
     @PostMapping("/channel-reactivation")
     @Operation(summary = "2. Channel Reactivation Test", description = "Trials legacy channel activation and validates its replay path for failover recovery.")
     public ResponseEntity<Map<String, Object>> executeChannelActivation(
@@ -47,6 +50,7 @@ public class Section6 {
         return ResponseEntity.ok(response);
     }
 
+    // 6.c - State Consistency Diff Test - Compare pre- vs post-migration definitions for drift detection.
     @GetMapping("/consistency-diff")
     @Operation(summary = "3. State Consistency Diff", description = "Compares source and target queue state to detect synchronization differences.")
     public ResponseEntity<Map<String, Object>> checkConsistencyDiff(

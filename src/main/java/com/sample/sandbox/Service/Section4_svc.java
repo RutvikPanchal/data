@@ -10,31 +10,27 @@ import java.util.*;
 @Service
 public class Section4_svc {
 
-    private final RestClient adminClient;
-    private final RestClient adminClient2;
-    private final RestClient messagingClient;
-    private final RestClient messagingClient2;
+    private final SYN_TESTING_MqRestClientFactory clientFactory;
+    private final RestClient restClient;
 
-    public Section4_svc(MqRestClientFactory clientFactory) {
-        this.adminClient = clientFactory.createAdminClient("https://localhost:9443/ibmmq/rest/v2/admin/action/qmgr");
-        this.adminClient2 = clientFactory.createAdminClient("https://localhost:9444/ibmmq/rest/v2/admin/action/qmgr");
-        this.messagingClient = clientFactory.createMessagingClient("https://localhost:9443/ibmmq/rest/v3/messaging/qmgr");
-        this.messagingClient2 = clientFactory.createMessagingClient("https://localhost:9444/ibmmq/rest/v3/messaging/qmgr");
+    public Section4_svc(SYN_TESTING_MqRestClientFactory clientFactory) {
+        this.clientFactory = clientFactory;
+        this.restClient = clientFactory.createClient();
     }
 
     // =========================================================================
-    // TEST 1: ALIAS RESOLUTION TEST
+    // 4.a - Alias Resolution Test - Ensure alias queues resolve to expected targets.
     // =========================================================================
     public Map<String, Object> executeAliasResolutionTest(String sourceQmgr, String aliasQueueName, String expectedTarget) {
         Map<String, Object> report = new HashMap<>();
-        String url = "/" + sourceQmgr + "/mqsc";
+        String targetUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
         
         try {
             Map<String, Object> payload = Map.of(
                 "type", "runCommandJSON", "command", "display", "qualifier", "qalias", "name", aliasQueueName
             );
             
-            Map<?, ?> res = this.adminClient.post().uri(url).body(payload).retrieve().body(Map.class);
+            Map<?, ?> res = this.restClient.post().uri(targetUrl).body(payload).retrieve().body(Map.class);
             List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) res.get("commandResponse");
             Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
 
@@ -65,11 +61,13 @@ public class Section4_svc {
     }
 
     // =========================================================================
-    // TEST 2: ROUTING FLIP SIMULATION
+    // 4.b - Routing Flip Simulation - Validate Heritage -> NGDC routing flip without real traffic.
     // =========================================================================
     public Map<String, Object> executeRoutingFlipSimulation(String sourceQmgr, String targetQmgr, String productionAlias, String stagingAlias, String productionQueue, String stagingQueue) {
         Map<String, Object> report = new HashMap<>();
-        String mqscUrl = "/" + sourceQmgr + "/mqsc";
+        String sourceUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
+        String souceMessagingUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getMessagingApiPath() + "/" + sourceQmgr + "/queue/" + productionAlias + "/message";
+        String targetUrl = clientFactory.buildHostUrl(targetQmgr) + clientFactory.getAdminApiPath() + "/" + targetQmgr + "/mqsc";
         boolean flipExecuted = false;
 
         try {
@@ -78,34 +76,30 @@ public class Section4_svc {
                 "type", "runCommandJSON", "command", "alter", "qualifier", "qalias", "name", productionAlias,
                 "parameters", Map.of("target", stagingQueue)
             );
-            this.adminClient.post().uri(mqscUrl).body(flipPayload).retrieve().toBodilessEntity();
+            this.restClient.post().uri(sourceUrl).body(flipPayload).retrieve().toBodilessEntity();
 
             Map<String, Object> flipPayload2 = Map.of(
                 "type", "runCommandJSON", "command", "alter", "qualifier", "qalias", "name", stagingAlias,
                 "parameters", Map.of("target", productionQueue)
             );
-            this.adminClient.post().uri(mqscUrl).body(flipPayload2).retrieve().toBodilessEntity();
+            this.restClient.post().uri(sourceUrl).body(flipPayload2).retrieve().toBodilessEntity();
             flipExecuted = true;
 
             // PHASE 2: INJECT SYNTHETIC MESSAGE PROBE
-            String messagingUrl = "/" + sourceQmgr + "/queue/" + productionAlias + "/message";
             String probeBody = "ROUTING_FLIP_PROBE_" + System.currentTimeMillis();
-            
-            ResponseEntity<String> messageEntity = this.messagingClient.post()
-                    .uri(messagingUrl)
+            ResponseEntity<String> messageEntity = this.restClient.post()
+                    .uri(souceMessagingUrl)
                     .contentType(MediaType.TEXT_PLAIN)
                     .body(probeBody)
                     .retrieve()
                     .toEntity(String.class);
-
             String msgIdHex = messageEntity.getHeaders().getFirst("ibm-mq-md-messageId");
 
             // PHASE 3: AUDIT NGDC TARGET DEPTH
-            mqscUrl = "/" + targetQmgr + "/mqsc";
             Map<String, Object> depthPayload = Map.of(
                 "type", "runCommandJSON", "command", "display", "qualifier", "queue", "name", "NGDC.LANDING.Q"
             );
-            Map<?, ?> depthRes = this.adminClient2.post().uri(mqscUrl).body(depthPayload).retrieve().body(Map.class);
+            Map<?, ?> depthRes = this.restClient.post().uri(targetUrl).body(depthPayload).retrieve().body(Map.class);
             List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) depthRes.get("commandResponse");
             Map<?, ?> parameters = (Map<?, ?>) cmdRes.get(0).get("parameters");
             int postPutDepth = Integer.parseInt(parameters.get("curdepth").toString().trim());
@@ -115,8 +109,8 @@ public class Section4_svc {
                 report.put("reason", "Synthetic traffic verified successfully routing into NGDC target.");
                 
                 // Destructively delete the probe message to leave the test path clean
-                String cleanupUrl = "/" + targetQmgr + "/queue/" + "NGDC.LANDING.Q" + "/message?messageId=" + msgIdHex;
-                this.messagingClient2.delete().uri(cleanupUrl).retrieve().toBodilessEntity();
+                String cleanupUrl = clientFactory.buildHostUrl(targetQmgr) + clientFactory.getMessagingApiPath() + "/" + targetQmgr + "/queue/NGDC.LANDING.Q/message/" + msgIdHex;
+                this.restClient.delete().uri(cleanupUrl).retrieve().toBodilessEntity();
             } else {
                 report.put("status", "FAILED");
                 report.put("error", "Alias flip command processed but synthetic probe message failed to register.");
@@ -129,18 +123,18 @@ public class Section4_svc {
             // PHASE 4: ENFORCED ARCHITECTURAL ROLLBACK CONSTRAINTS
             if (flipExecuted) {
                 try {
-                    mqscUrl = "/" + sourceQmgr + "/mqsc";
+                    String mqscUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
                     Map<String, Object> rollbackPayload = Map.of(
                         "type", "runCommandJSON", "command", "alter", "qualifier", "qalias", "name", productionAlias,
                         "parameters", Map.of("target", productionQueue)
                     );
-                    this.adminClient.post().uri(mqscUrl).body(rollbackPayload).retrieve().toBodilessEntity();
+                    this.restClient.post().uri(mqscUrl).body(rollbackPayload).retrieve().toBodilessEntity();
 
                     Map<String, Object> rollbackPayload2 = Map.of(
                         "type", "runCommandJSON", "command", "alter", "qualifier", "qalias", "name", stagingAlias,
                         "parameters", Map.of("target", stagingQueue)
                     );
-                    this.adminClient.post().uri(mqscUrl).body(rollbackPayload2).retrieve().toBodilessEntity();
+                    this.restClient.post().uri(mqscUrl).body(rollbackPayload2).retrieve().toBodilessEntity();
 
                     report.put("rollbackStatus", "SUCCESSFUL");
                 } catch (Exception ex) {
@@ -156,21 +150,22 @@ public class Section4_svc {
     }
 
     // =========================================================================
-    // TEST 3: BLUE/GREEN ALIAS TEST
+    // 4.c - Blue/Green Alias Test - Confirm alias behaviour across dual destinations.
     // =========================================================================
     public Map<String, Object> executeBlueGreenTest(String sourceQmgr, String blueAlias, String greenAlias, String expectedBlueBase, String expectedGreenBase) {
         Map<String, Object> report = new HashMap<>();
-        String url = "/" + sourceQmgr + "/mqsc";
+        String targetUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
+        
         try {
             // 1. Fetch Blue Track Parameters Properties
             Map<String, Object> bluePayload = Map.of("type", "runCommandJSON", "command", "display", "qualifier", "qalias", "name", blueAlias);
-            Map<?, ?> blueRes = this.adminClient.post().uri(url).body(bluePayload).retrieve().body(Map.class);
+            Map<?, ?> blueRes = this.restClient.post().uri(targetUrl).body(bluePayload).retrieve().body(Map.class);
             List<Map<?, ?>> bCmdRes = (List<Map<?, ?>>) blueRes.get("commandResponse");
             Map<?, ?> bParams = (Map<?, ?>) bCmdRes.get(0).get("parameters");
 
             // 2. Fetch Green Track Parameters Properties Map
             Map<String, Object> greenPayload = Map.of("type", "runCommandJSON", "command", "display", "qualifier", "qalias", "name", greenAlias);
-            Map<?, ?> greenRes = this.adminClient.post().uri(url).body(greenPayload).retrieve().body(Map.class);
+            Map<?, ?> greenRes = this.restClient.post().uri(targetUrl).body(greenPayload).retrieve().body(Map.class);
             List<Map<?, ?>> gCmdRes = (List<Map<?, ?>>) greenRes.get("commandResponse");
             Map<?, ?> gParams = (Map<?, ?>) gCmdRes.get(0).get("parameters");
 

@@ -13,6 +13,8 @@ services:
       MQ_ADMIN_PASSWORD: password
     volumes:
       - ./mq-config/qm1.mqsc:/etc/mqm/qm1.mqsc
+      - ./mq-config/mqweb.xml:/opt/mqm/web/mq/etc/mqweb.xml
+      # - ./mq-config/mqwebuser.xml:/etc/mqm/web/installations/Installation1/servers/mqweb/mqwebuser.xml
     command: >
       bash -c "
       /opt/mqm/bin/runmqdevserver &
@@ -34,6 +36,8 @@ services:
       MQ_ADMIN_PASSWORD: password
     volumes:
       - ./mq-config/qm2.mqsc:/etc/mqm/qm2.mqsc
+      - ./mq-config/mqweb.xml:/opt/mqm/web/mq/etc/mqweb.xml
+      # - ./mq-config/mqwebuser.xml:/etc/mqm/web/installations/Installation1/servers/mqweb/mqwebuser.xml
     command: >
       bash -c "
       /opt/mqm/bin/runmqdevserver &

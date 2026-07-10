@@ -8,7 +8,6 @@ import org.springframework.web.client.RestClient;
 import java.net.InetSocketAddress;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
-import java.time.Duration;
 import java.util.*;
 
 import javax.net.ssl.SSLContext;
@@ -21,16 +20,16 @@ import javax.net.ssl.X509TrustManager;
 @Service
 public class Section5_svc {
 
-    private final RestClient adminClient;
-    private final RestClient messagingClient;
+    private final SYN_TESTING_MqRestClientFactory clientFactory;
+    private final RestClient restClient;
 
-    public Section5_svc(MqRestClientFactory clientFactory) {
-        this.adminClient = clientFactory.createAdminClient("https://localhost:9443/ibmmq/rest/v2/admin/action/qmgr");
-        this.messagingClient = clientFactory.createMessagingClient("https://localhost:9443/ibmmq/rest/v3/messaging/qmgr");
+    public Section5_svc(SYN_TESTING_MqRestClientFactory clientFactory) {
+        this.clientFactory = clientFactory;
+        this.restClient = clientFactory.createClient();
     }
 
     // =========================================================================
-    // TEST 1: CHLAUTH MAPPING DRIFT TEST (Configuration Auditor)
+    // 5.a - CHLAUTH Mapping Test - Validate allow/deny rules and MCAUSER mapping.
     // =========================================================================
     public Map<String, Object> executeChlauthDriftTest(
             String sourceQmgr, 
@@ -40,7 +39,7 @@ public class Section5_svc {
             String expectedAddressMap) {
             
         Map<String, Object> report = new HashMap<>();
-        String url = "/" + sourceQmgr + "/mqsc";
+        String targetUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getAdminApiPath() + "/" + sourceQmgr + "/mqsc";
         
         try {
             // 1. Query the live active runtime rules guarding the channel profile
@@ -48,7 +47,7 @@ public class Section5_svc {
                 "type", "runCommandJSON", "command", "display", "qualifier", "chlauth", "name", channelName
             );
             
-            Map<?, ?> res = this.adminClient.post().uri(url).body(payload).retrieve().body(Map.class);
+            Map<?, ?> res = this.restClient.post().uri(targetUrl).body(payload).retrieve().body(Map.class);
             List<Map<?, ?>> cmdRes = (List<Map<?, ?>>) res.get("commandResponse");
             
             if (cmdRes.isEmpty()) {
@@ -102,16 +101,16 @@ public class Section5_svc {
     }
 
     // =========================================================================
-    // TEST 2: ACCESS RIGHTS TEST (Intentional Violation Execution)
+    // 5.b - Access Rights Test - Confirm correct permissions for synthetic put/get operations.
     // =========================================================================
     public Map<String, Object> executeAccessRightsTest(String sourceQmgr, String targetQueue) {
         Map<String, Object> report = new HashMap<>();
-        String messagingUrl = "/" + sourceQmgr + "/queue/" + targetQueue + "/message";
+        String targetUrl = clientFactory.buildHostUrl(sourceQmgr) + clientFactory.getMessagingApiPath() + "/" + sourceQmgr + "/queue/" + targetQueue + "/message";
         
         try {
             // Attempt to write a payload using a client initialized with bad or restricted rights
-            this.messagingClient.post()
-                    .uri(messagingUrl)
+            this.restClient.post()
+                    .uri(targetUrl)
                     .contentType(MediaType.TEXT_PLAIN)
                     .body("INTENTIONAL_SECURITY_PROBE")
                     .retrieve()
@@ -134,7 +133,7 @@ public class Section5_svc {
     }
 
     // =========================================================================
-    // TEST 3: PROACTIVE TLS CIPHER AUDIT (Extract & Verify)
+    // 5.c - TLS Enforcement Test - Ensure only secure ciphers work and weak ciphers fail.
     // =========================================================================
     public Map<String, Object> executeProactiveTlsAudit(String mqHost, int port) {
         Map<String, Object> report = new HashMap<>();
